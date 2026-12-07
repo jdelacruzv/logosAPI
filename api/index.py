@@ -1,33 +1,33 @@
-import sys
-import os
+"""API para consultar, comparar y buscar traducciones bíblicas."""
 
-# Agrega la raíz del proyecto al sys.path para que encuentre database.py y models.py
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from enum import Enum
+from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-from database import get_books_by_version, get_db_connection, get_book_id, search_in_version, get_allowed_versions
-from models import BookStructureResponse, BookSuggestion, ComparisonResponse, Verse, VersionInfo, ChapterResponse
-from typing import List, Optional
-from enum import Enum
+
+from database import (
+    get_allowed_versions,
+    get_book_id,
+    get_books_by_version,
+    get_db_connection,
+    search_in_version,
+)
+from models import (
+    BookStructureResponse,
+    BookSuggestion,
+    ChapterResponse,
+    ComparisonResponse,
+    Verse,
+    VersionInfo,
+)
 
 
 class LanguageEnum(str, Enum):
-    spanish = "Spanish"
-    english = "English"
+    """Idiomas disponibles para las traducciones bíblicas."""
 
-
-# Obtener conexión a la base de datos (reutilizada en varios endpoints)
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-	# Lógica de arranque (Startup)
-    global VALID_VERSIONS
-    VALID_VERSIONS = get_allowed_versions()
-    print(f"🚀 LogosAPI (Lifespan) cargada con versiones: {VALID_VERSIONS}")
-    yield  # Aquí es donde la app "vive" y atiende peticiones
-    # # Lógica de cierre (Shutdown) si fuera necesaria
-    print("🧹 Apagando LogosAPI...")
+    SPANISH = "Spanish"
+    ENGLISH = "English"
 
 
 app = FastAPI(
@@ -49,6 +49,7 @@ app.add_middleware(
 # Endpoint raíz para verificar que la API está funcionando
 @app.get("/", tags=["Root"])
 async def home():
+    """Return basic information about the LogosAPI service."""
     return {
         "message": "Bienvenido a LogosAPI",
         "version": "1.0.0",
@@ -60,6 +61,7 @@ async def home():
 # Endpoint para comparar un versículo entre todas las versiones
 @app.get("/compare/{book_name}/{chapter}/{verse}", response_model=ComparisonResponse, tags=["Verse comparison"])
 async def compare_verse(book_name: str, chapter: int, verse: int):
+    """Compare a verse across all registered Bible versions."""
     book_id = get_book_id(book_name)
     if not book_id:
         raise HTTPException(status_code=400, detail="Libro no reconocido")
@@ -93,7 +95,7 @@ async def compare_verse(book_name: str, chapter: int, verse: int):
 
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Error en la base de datos: {str(e)}")
+            status_code=500, detail=f"Error en la base de datos: {str(e)}") from e
     finally:
         conn.close()
 
@@ -113,6 +115,7 @@ async def compare_verse(book_name: str, chapter: int, verse: int):
 # Endpoint para ver qué versiones hay disponibles
 @app.get("/info/versions", response_model=List[VersionInfo], tags=["Version information"])
 async def get_versions(lang: Optional[LanguageEnum] = None):
+    """Obtener las versiones bíblicas disponibles, opcionalmente filtradas por idioma."""
     conn = get_db_connection()
     cursor = conn.cursor()
 
@@ -131,7 +134,7 @@ async def get_versions(lang: Optional[LanguageEnum] = None):
 
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Error al obtener versiones: {str(e)}")
+            status_code=500, detail=f"Error al obtener versiones: {str(e)}") from e
     finally:
         conn.close()
 
@@ -139,6 +142,7 @@ async def get_versions(lang: Optional[LanguageEnum] = None):
 # Endpoint para obtener la estructura de un libro (cuántos capítulos y versículos tiene cada capítulo)
 @app.get("/info/structure/{version}/{book_name}", response_model=BookStructureResponse, tags=["Version information"])
 async def get_book_structure(version: str, book_name: str):
+    """Return the chapter and verse structure for a book in a Bible version."""
     # 1. Traducir nombre a ID
     book_id = get_book_id(book_name)
     if not book_id:
@@ -176,7 +180,7 @@ async def get_book_structure(version: str, book_name: str):
 
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Error al obtener estructura: {str(e)}")
+            status_code=500, detail=f"Error al obtener estructura: {str(e)}") from e
     finally:
         conn.close()
 
@@ -184,6 +188,7 @@ async def get_book_structure(version: str, book_name: str):
 # Endpoint para listar los libros disponibles en una versión específica
 @app.get("/info/{version}/books", tags=["Version information"])
 async def read_books(version: str):
+    """Lista los libros disponibles en una versión específica de la Biblia."""
     v_lower = version.lower()
     valid_versions = get_allowed_versions()
 
@@ -205,6 +210,7 @@ async def read_books(version: str):
 # Endpoint para obtener un capítulo completo
 @app.get("/read/{version}/{book_name}/{chapter}", response_model=ChapterResponse, tags=["Reading verse"])
 async def get_full_chapter(version: str, book_name: str, chapter: int):
+    """Obtiene todos los versículos de un capítulo específico."""
     # 1. Traducir nombre a ID
     book_id = get_book_id(book_name)
     if not book_id:
@@ -241,7 +247,7 @@ async def get_full_chapter(version: str, book_name: str, chapter: int):
 
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Error al leer el capítulo: {str(e)}")
+            status_code=500, detail=f"Error al leer el capítulo: {str(e)}") from e
     finally:
         conn.close()
 
@@ -249,6 +255,7 @@ async def get_full_chapter(version: str, book_name: str, chapter: int):
 # Endpoint para obtener un versículo específico
 @app.get("/read/{version}/{book_name}/{chapter}/{verse}", response_model=Verse, tags=["Reading verse"])
 async def get_specific_verse(version: str, book_name: str, chapter: int, verse: int):
+    """Obtiene un versículo específico de la versión y el capítulo indicados."""
     # 1. Obtener el book_id del libro (ej: "Juan" -> 43)
     book_id = get_book_id(book_name)
     if not book_id:
@@ -299,7 +306,7 @@ async def suggest_books(q: str):
 
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Error en sugerencias: {str(e)}")
+            status_code=500, detail=f"Error en sugerencias: {str(e)}") from e
     finally:
         conn.close()
 
@@ -346,7 +353,7 @@ async def normalize_book_name(q: str):
 
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Error al consultar nombres de libros: {str(e)}")
+            status_code=500, detail=f"Error al consultar nombres de libros: {str(e)}") from e
     finally:
         conn.close()
 
